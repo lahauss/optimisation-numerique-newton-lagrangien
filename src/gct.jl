@@ -1,4 +1,5 @@
 using LinearAlgebra
+
 """
 Approximation de la solution du problème 
 
@@ -35,8 +36,43 @@ function gct(g::Vector{<:Real}, H::Matrix{<:Real}, Δ::Real;
     tol_abs::Real = 1e-10, 
     tol_rel::Real = 1e-8)
 
-    s = zeros(length(g))
+    j = 0
+    gj = g
+    s = zeros(eltype(g), length(g))
+    p = -g
+    
+    while j <= max_iter && norm(gj) > max(norm(g)*tol_rel, tol_abs)
+        kappa = dot(p, H * p)
+        
+     if kappa <= 0
 
-   return s
-   
+         sigma1 = (-2*dot(s, p) + sqrt((2*dot(s, p))^2 - 4*dot(p, p)*(dot(s, s) - Δ^2))) / (2*dot(p, p)) 
+         sigma2 = (-2*dot(s, p) - sqrt((2*dot(s, p))^2 - 4*dot(p, p)*(dot(s, s) - Δ^2))) / (2*dot(p, p))   
+         q1 = dot(g, s + sigma1 * p) + 0.5 * dot(s + sigma1 * p, H * (s + sigma1 * p)) 
+         q2 =dot(g, s + sigma2 * p) + 0.5 * dot(s + sigma2 * p, H * (s + sigma2 * p)) 
+            
+         if q1 < q2
+                return s + sigma1 * p                                                                                                                                    
+         else
+                return s + sigma2 * p
+         end
+        end
+
+        alpha = dot(gj, gj)/kappa
+
+        if norm(s + alpha * p) >= Δ
+            sigma = (-2*dot(s, p) + sqrt((2*dot(s, p))^2 - 4*dot(p, p)*(dot(s, s) - Δ^2))) / (2*dot(p, p))
+            return s + sigma * p
+        end
+
+      s = s + alpha * p
+      gj_next = gj + alpha * (H * p)
+      beta = dot(gj_next, gj_next) / dot(gj, gj)
+      p = -gj_next + beta * p
+      gj = gj_next
+      j = j + 1
+    
+    end
+
+return s
 end

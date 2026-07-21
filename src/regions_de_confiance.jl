@@ -64,5 +64,82 @@ function regions_de_confiance(f::Function, ∇f::Function, ∇²f::Function, x0:
     nb_iters = 0
     xs = [Float64.(x0)] # vous pouvez faire push!(xs, xk) pour créer le vecteur des itérés (xs isa Vector{Vector{Float64}})
 
-    return x_sol, f_sol, flag, nb_iters, xs
+    xk = x0
+    Δk = Δ0
+    gk = ∇f(xk)
+    Hk = ∇²f(xk)
+    ng0= norm(∇f(x0))
+
+    deltas = Float64[Δ0]       
+    fs = Float64[f_sol]
+    while true
+
+        
+        if norm(gk) <= max(tol_rel* ng0, tol_abs)
+            flag = 0  
+            break
+        end 
+
+        if nb_iters >= max_iter
+            flag = 3
+            break
+        end
+
+        if algo_pas == "gct"
+            sk = gct(gk, Hk, Δk; max_iter=max_iter_gct, tol_abs=tol_abs, tol_rel=tol_rel)
+        else
+            sk = cauchy(gk, Hk, Δk; tol_abs=tol_abs)
+        end
+
+
+        # Calcul de rho
+        f_xk = f(xk)
+        rho_k = (f_xk - f(xk + sk)) / (-(dot(gk, sk) + 0.5 * dot(sk, Hk * sk)))
+
+        if rho_k >= η1
+
+            x_next = xk + sk
+
+            #Prise en compte ou non des tests de stgantion
+            if δ == 1
+                #Stagnation de l'itéré 
+                if norm(sk) <= max(tol_rel * norm(xk), tol_abs)
+                    flag = 1
+                #Stagnation de la fonction 
+                elseif abs(f(xk + sk)- f_xk) <= max(tol_rel * abs(f_xk), tol_abs)
+                    flag = 2
+                end
+            end
+            
+            xk = x_next
+            gk = ∇f(xk)
+            Hk = ∇²f(xk)
+            push!(xs, xk)
+        end
+
+        # Si un flag de stagnation a été levé, on arrête  
+        if flag != -1
+            nb_iters += 1
+            x_sol = xk
+            break
+        end  
+
+        #Mise à jour de la région de confiance
+        if rho_k >= η2
+
+            Δk = min(γ2 * Δk, Δmax)
+        elseif rho_k < η1
+
+            Δk = γ1 * Δk
+        end  
+        push!(deltas, Δk)
+        push!(fs, f(xk))
+        nb_iters += 1
+    end
+
+    x_sol = xk
+    f_sol = f(x_sol)
+
+
+    return x_sol, f_sol, flag, nb_iters, xs, fs, deltas
 end

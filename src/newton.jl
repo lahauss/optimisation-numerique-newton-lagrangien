@@ -46,12 +46,50 @@ function newton(f::Function, ∇f::Function, ∇²f::Function, x0::Union{Real,Ve
     δ::Real = 1)
 
     #
+
     x_sol = x0
     f_sol = f(x_sol)
     flag  = -1
     nb_iters = 0
     xs = [Float64.(x0)] # vous pouvez faire push!(xs, xk) pour créer le vecteur des itérés (xs isa Vector{Vector{Float64}})
+   
+    if norm(∇f(x_sol)) <= tol_abs
+        flag = 0
+        return x_sol, f_sol, flag, nb_iters, xs
+    end
+    
+    while nb_iters<max_iter
 
+        x_a = x_sol
+        g_a = ∇f(x_a)
+        h_a = ∇²f(x_a)
+        x_sol = x_a + h_a\-g_a
+        nb_iters = nb_iters + 1
+        f_sol = f(x_sol)
+        f_a = f(x_a)
+        push!(xs, x_sol)
+        if norm(∇f(x_sol))<=max(tol_rel*norm(∇f(x0)),tol_abs)
+            flag=0
+            break
+        end
+        
+        if norm(x_sol-x_a)<=δ*max(tol_rel*norm(x_a),tol_abs)
+            flag=1
+            break
+        end
+        
+        if abs(f_sol-f(x_a))<=δ*max(tol_rel*abs(f_a),tol_abs)
+            flag=2
+            break
+        end  
+        
+        if nb_iters==max_iter
+            flag=3
+            break
+        end                
+            
+    end
+    
     return x_sol, f_sol, flag, nb_iters, xs
 
 end

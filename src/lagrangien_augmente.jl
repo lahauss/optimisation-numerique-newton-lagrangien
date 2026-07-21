@@ -2,7 +2,6 @@ using LinearAlgebra
 include("../src/newton.jl")
 include("../src/regions_de_confiance.jl")
 """
-
 Approximation d'une solution au problème 
 
     min f(x), x ∈ Rⁿ, sous la contrainte c(x) = 0,
@@ -44,32 +43,68 @@ par l'algorithme du lagrangien augmenté.
     - nb_iters : (Int) le nombre d'itérations faites par le programme
     - μs       : (Vector{<:Real}) tableau des valeurs prises par μk au cours de l'exécution
     - λs       : (Vector{<:Real}) tableau des valeurs prises par λk au cours de l'exécution
-
-# Exemple d'appel
-
-    f(x)=100*(x[2]-x[1]^2)^2+(1-x[1])^2
-    ∇f(x)=[-400*x[1]*(x[2]-x[1]^2)-2*(1-x[1]) ; 200*(x[2]-x[1]^2)]
-    ∇²f(x)=[-400*(x[2]-3*x[1]^2)+2  -400*x[1];-400*x[1]  200]
-    c(x) =  x[1]^2 + x[2]^2 - 1.5
-    ∇c(x) = 2*x
-    ∇²c(x) = [2 0; 0 2]
-    x0 = [1; 0]
-    x_sol, _ = lagrangien_augmente(f, ∇f, ∇²f, c, ∇c, ∇²c, x0, algo_noc="rc-gct")
-
 """
 function lagrangien_augmente(f::Function, ∇f::Function, ∇²f::Function, 
         c::Function, ∇c::Function, ∇²c::Function, x0::Vector{<:Real}; 
         max_iter::Int=1000, tol_abs::Real=1e-10, tol_rel::Real=1e-8,
         λ0::Real=2, μ0::Real=10, τ::Real=2, algo_noc::String="rc-gct")
 
-    #
-    x_sol = x0
-    f_sol = f(x_sol)
-    flag  = -1
-    nb_iters = 0
-    μs = [Float64(μ0)] # vous pouvez faire push!(μs, μk) pour créer le vecteur des μk (μs isa Vector{Float64})
-    λs = [Float64(λ0)] # vous pouvez faire push!(λs, λk) pour créer le vecteur des λk (λs isa Vector{Float64})
+    x = x0
+    λ = λ0
+    μ = μ0
+    flag = -1
+    iter = 0
+    μs = [Float64(μ0)]
+    λs = [Float64(λ0)]
+    cnorms = Float64[]          
+    grad_L_norms = Float64[] 
+    grad_LA_norms = Float64[]   
 
-    return x_sol, f_sol, flag, nb_iters, μs, λs
+   β = 0.9
+   α = 0.1
+   η_c = 0.1258925
+   ϵ = 1.0 / μ
+   η = η_c / (μ^α)
+ while iter < max_iter
+     LA(s)   = f(s) + λ * c(s) + (μ / 2) * c(s)^2
+     ∇LA(s)  = ∇f(s) + (λ + μ * c(s)) * ∇c(s)
+     ∇²LA(s) = ∇²f(s) + (λ + μ * c(s)) * ∇²c(s) + μ * (∇c(s) * ∇c(s)')
 
+    #Resolution sous-probleme
+     if algo_noc == "newton"
+        x, _, _, _, _ = newton(LA, ∇LA, ∇²LA, x; tol_abs=ϵ, tol_rel=0.0)
+      elseif algo_noc == "rc-cauchy"
+        x, _, _, _, _ = regions_de_confiance(LA, ∇LA, ∇²LA, x; algo_pas="cauchy", tol_abs=ϵ, tol_rel=0.0)
+      else    # rc-gct
+        x, _, _, _, _ = regions_de_confiance(LA, ∇LA, ∇²LA, x; algo_pas="gct", tol_abs=ϵ, tol_rel=0.0)
+       end
+        push!(cnorms, abs(c(x)))
+        push!(grad_L_norms, norm(∇f(x) + λ * ∇c(x)))
+        push!(grad_LA_norms, norm(∇LA(x))) 
+     if norm(∇f(x) + λ * ∇c(x)) <= max(tol_abs, tol_rel) && abs(c(x)) <= max(tol_abs, tol_rel)
+        flag = 0
+       break
+     end
+
+    #Mise a jour parametres
+    if abs(c(x)) <= η
+       λ = λ + μ * c(x)
+       ϵ = ϵ / μ 
+       η = η / (μ^β) 
+    else
+       μ = τ * μ
+       ϵ = 1.0 / μ 
+       η = η_c / (μ^α)
+    end    
+        
+       iter += 1
+       push!(μs, μ)
+       push!(λs, λ) 
+    end 
+                        
+    if iter == max_iter 
+      flag = 1                 
+     end
+   
+    return x, f(x), flag, iter, μs, λs, cnorms, grad_L_norms, grad_LA_norms
 end

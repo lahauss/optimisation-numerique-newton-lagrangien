@@ -34,6 +34,24 @@ function cauchy(g::Vector{<:Real}, H::Union{Matrix{<:Real}, UniformScaling{Bool}
 
     s = zeros(eltype(g), length(g))
 
+    if norm(g) < tol_abs     
+        return s
+    end
+
+   #CAlcul de a et b 
+    a = dot(g, H * g)
+    b = -norm(g)^2
+
+    if a > 0
+        t = min( -b/a , Δ/norm(g))
+
+     else
+
+        t = Δ/norm(g)
+     end
+
+    #Calcul de  s 
+    s = -t * g
     return s
 
 end
